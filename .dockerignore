@@ -1,0 +1,15 @@
+# Docker 构建上下文裁剪：镜像只需要 requirements.txt 与 app/
+.venv/
+venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.git/
+.gitignore
+.dockerignore
+*.db
+data/
+tests/
+*.md

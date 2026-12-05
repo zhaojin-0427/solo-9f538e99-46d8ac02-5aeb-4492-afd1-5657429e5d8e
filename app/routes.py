@@ -1,11 +1,41 @@
 # -*- coding: utf-8 -*-
-"""HTTP 路由：曲谱录入、实孔点记、排孔求解、补打纸样。"""
+"""HTTP 路由：曲谱录入、实孔点记、排孔求解、补打纸样、摇速卡试算与跟拍复核。"""
 from flask import Blueprint, jsonify, render_template, request, abort
 
 from . import config, models
 from .solver import solve, SolverInputError
+from .speed import (
+    solve_speed_card,
+    verify_card,
+    holes_fingerprint,
+    as_int,
+    SpeedInputError,
+)
 
 bp = Blueprint("main", __name__)
+
+# 一键演示场景：32 列纸带上的跨段回位样例。
+#   C5 第 5、6 列相邻过孔（只吃换速前段速率 a）；
+#   G5 第 11、13 列相邻过孔对跨过换速列 12（间隔 = a + b，跨换速点）；
+#   E5 第 13、14 列相邻过孔（只吃换速后段速率 b）；C6 第 20 列单孔。
+# 换速候选只勾选全局空列第 12 列；试算首选匀速因 12750 不能被 31 整除而失败，
+# 随后在第 12 列求出两段整数速率卡（具体速率以求解器确定性结果为准）。
+DEMO_HOLES = [
+    {"col": 5, "pitch": "C5"},
+    {"col": 6, "pitch": "C5"},
+    {"col": 11, "pitch": "G5"},
+    {"col": 13, "pitch": "G5"},
+    {"col": 13, "pitch": "E5"},
+    {"col": 14, "pitch": "E5"},
+    {"col": 20, "pitch": "C6"},
+]
+DEMO_SPEED_INPUTS = {
+    "total_ms": 12750,
+    "min_step_ms": 150,
+    "max_step_ms": 1200,
+    "return_ms": {"C5": 200, "G5": 700, "E5": 480, "C6": 300},
+    "change_columns": [12],
+}
 
 
 # ---------------- 页面 ----------------
@@ -69,6 +99,7 @@ def api_get_tape(tape_id):
             "notes": models.get_score(tape_id),
             "holes": models.get_holes(tape_id),
             "plan": models.get_latest_plan(tape_id),
+            "speed_card": models.get_latest_speed_card(tape_id),
         }
     )
 
@@ -157,6 +188,104 @@ def api_solve(tape_id):
         return jsonify({"error": str(e)}), 400
     models.save_plan(tape_id, result)   # 可行/无解都留档；无解即撤下旧纸样
     return jsonify(result)
+
+
+# ---------------- 摇速卡（固定总时长计时 + 回位约束 + 跟拍复核） ----------------
+
+def _parse_speed_payload(payload):
+    """解析并规范化摇速卡试算输入；非法输入抛 SpeedInputError。"""
+    if not isinstance(payload, dict):
+        raise SpeedInputError("请求体必须是 JSON 对象")
+    inputs = {
+        "total_ms": payload.get("total_ms"),
+        "min_step_ms": payload.get("min_step_ms"),
+        "max_step_ms": payload.get("max_step_ms"),
+        "return_ms": payload.get("return_ms") or {},
+        "change_columns": payload.get("change_columns") or [],
+    }
+    # 提前做类型校验，错误信息直接面向摇手
+    as_int(inputs["total_ms"], "总用时")
+    as_int(inputs["min_step_ms"], "走一列用时下限")
+    as_int(inputs["max_step_ms"], "走一列用时上限")
+    if not isinstance(inputs["return_ms"], dict):
+        raise SpeedInputError("各有孔音行最短回位时间必须是对象")
+    if not isinstance(inputs["change_columns"], list):
+        raise SpeedInputError("换速候选列必须是数组")
+    return inputs
+
+
+@bp.route("/api/tapes/<int:tape_id>/speed-card", methods=["POST"])
+def api_speed_card(tape_id):
+    """按服务端最新实孔试算摇速卡。请求体携带计时参数与勾选的空列候选。"""
+    if models.get_tape(tape_id) is None:
+        return jsonify({"error": "纸带不存在"}), 404
+    try:
+        inputs = _parse_speed_payload(request.get_json(silent=True) or {})
+    except SpeedInputError as e:
+        return jsonify({"error": str(e)}), 400
+
+    holes = models.get_holes(tape_id)   # 始终以库里的最新实孔为准
+    try:
+        card = solve_speed_card(
+            holes,
+            total_ms=inputs["total_ms"],
+            min_step_ms=inputs["min_step_ms"],
+            max_step_ms=inputs["max_step_ms"],
+            return_ms=inputs["return_ms"],
+            change_columns=inputs["change_columns"],
+        )
+    except SpeedInputError as e:
+        return jsonify({"error": str(e)}), 400
+
+    card_id = models.save_speed_card(
+        tape_id, inputs, card.get("holes_fingerprint"), card
+    )
+    return jsonify({"card_id": card_id, **card})
+
+
+@bp.route("/api/tapes/<int:tape_id>/speed-cards/<int:card_id>/verify",
+          methods=["POST"])
+def api_verify_speed_card(tape_id, card_id):
+    """点跟拍前按最新实孔复核已留档卡片；不合用返回 usable=false 与中文原因。"""
+    if models.get_tape(tape_id) is None:
+        return jsonify({"error": "纸带不存在"}), 404
+    card_row = models.get_speed_card(card_id)
+    if card_row is None or card_row["tape_id"] != tape_id:
+        return jsonify({"error": "摇速卡不存在"}), 404
+
+    holes = models.get_holes(tape_id)
+    usable, reasons = verify_card(card_row["result"], holes, card_row["inputs"])
+    return jsonify(
+        {
+            "card_id": card_id,
+            "usable": usable,
+            "reasons": reasons,
+            "reason": "；".join(reasons) if reasons else None,
+            "holes": holes,
+            "current_holes_fingerprint": holes_fingerprint(holes),
+            "card_holes_fingerprint": card_row.get("holes_fp"),
+            "holes_changed": holes_fingerprint(holes) != card_row.get("holes_fp"),
+        }
+    )
+
+
+@bp.route("/api/demo/seed", methods=["POST"])
+def api_demo_seed():
+    """一键载入“跨段回位”演示纸带（排孔台演示用夹具，写入 SQLite）。"""
+    tape_id = models.create_tape("演示纸带·跨段回位")
+    for h in DEMO_HOLES:
+        models.add_hole(tape_id, h["col"], h["pitch"])
+    return (
+        jsonify(
+            {
+                "tape_id": tape_id,
+                "name": "演示纸带·跨段回位",
+                "holes": models.get_holes(tape_id),
+                "inputs": DEMO_SPEED_INPUTS,
+            }
+        ),
+        201,
+    )
 
 
 @bp.route("/healthz")

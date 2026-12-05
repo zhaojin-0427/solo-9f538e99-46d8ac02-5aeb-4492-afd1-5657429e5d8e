@@ -75,6 +75,18 @@ def init_db():
             result_json TEXT NOT NULL,       -- solve() 完整返回值快照
             created_at  TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS speed_cards (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            tape_id       INTEGER NOT NULL REFERENCES tapes(id) ON DELETE CASCADE,
+            feasible      INTEGER NOT NULL,
+            mode          TEXT,              -- constant / change / NULL(无解)
+            change_col    INTEGER,           -- 换速列（仅 change）
+            inputs_json   TEXT NOT NULL,     -- 计时输入（总用时/上下限/回位表/候选列）
+            holes_fp      TEXT NOT NULL,     -- 试算时最新实孔指纹
+            result_json   TEXT NOT NULL,     -- speed.solve_speed_card() 完整卡片
+            created_at    TEXT NOT NULL
+        );
         """
     )
     db.commit()
@@ -222,3 +234,53 @@ def get_latest_plan(tape_id):
     out = dict(row)
     out["result"] = json.loads(out.pop("result_json"))
     return out
+
+
+# ---------------- 摇速卡留档 ----------------
+
+def save_speed_card(tape_id, inputs, holes_fp, result):
+    """每次摇速卡试算都留档（可行/无解均存），返回卡片 id。"""
+    import json
+
+    db = get_db()
+    cur = db.execute(
+        "INSERT INTO speed_cards"
+        " (tape_id, feasible, mode, change_col, inputs_json, holes_fp,"
+        "  result_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            tape_id,
+            1 if result.get("feasible") else 0,
+            result.get("mode"),
+            result.get("change_col"),
+            json.dumps(inputs, ensure_ascii=False),
+            holes_fp,
+            json.dumps(result, ensure_ascii=False),
+            _now(),
+        ),
+    )
+    db.commit()
+    return cur.lastrowid
+
+
+def _row_to_speed_card(row):
+    import json
+
+    out = dict(row)
+    out["inputs"] = json.loads(out.pop("inputs_json"))
+    out["result"] = json.loads(out.pop("result_json"))
+    return out
+
+
+def get_speed_card(card_id):
+    row = get_db().execute(
+        "SELECT * FROM speed_cards WHERE id = ?", (card_id,)
+    ).fetchone()
+    return _row_to_speed_card(row) if row else None
+
+
+def get_latest_speed_card(tape_id):
+    row = get_db().execute(
+        "SELECT * FROM speed_cards WHERE tape_id = ? ORDER BY id DESC LIMIT 1",
+        (tape_id,),
+    ).fetchone()
+    return _row_to_speed_card(row) if row else None

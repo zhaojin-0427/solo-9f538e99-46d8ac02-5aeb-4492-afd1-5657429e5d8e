@@ -44,6 +44,7 @@
       <span class="lg lg-hole"></span> 已点记实孔
       <span class="lg lg-punch"></span> 待打孔（最近一次可行方案）
       <span class="lg lg-covered"></span> 实孔已配给音符
+      <span class="lg lg-active"></span> 跟拍当前列
     </div>
     <div class="strip-scroll">
       <div class="strip" id="strip"
@@ -70,6 +71,60 @@
     </div>
   </section>
 
+  <!-- 4. 摇速卡：固定时长计时 + 回位约束 + 跟拍 -->
+  <section class="card speed-card" id="speed-section">
+    <h2>④ 摇速卡：固定总时长下的走列计时与逐列跟拍</h2>
+    <p class="section-hint">
+      在②选好一条<b>已点记实孔</b>的纸带。所有时间单位均为毫秒：第 1 列→第 32 列共 31 个列间步，
+      每步用时必须是 <b>100～3000 的整数</b>、落在所填上下限内，且 31 步之和<b>正好等于总用时</b>。
+      可全程匀速；也可在下方勾选的空列中挑一列换速，换速自<b>该列→下一列那一步</b>开始。
+      同一音齿两次相邻过孔的间隔不得短于该行最短回位时间，跨换速点同样校验。
+    </p>
+
+    <div class="speed-inputs">
+      <label class="sp-field">总用时（第 1 列→第 32 列，ms）
+        <input id="sp-total" type="number" min="3100" max="93000" step="1" value="12750" inputmode="numeric">
+      </label>
+      <label class="sp-field">走一列用时下限（ms）
+        <input id="sp-min" type="number" min="100" max="3000" step="1" value="150" inputmode="numeric">
+      </label>
+      <label class="sp-field">走一列用时上限（ms）
+        <input id="sp-max" type="number" min="100" max="3000" step="1" value="1200" inputmode="numeric">
+      </label>
+      <label class="sp-check"><input id="sp-hole-sound" type="checkbox" checked>
+        跟拍时同时播放实孔音高（节拍每列必响）</label>
+    </div>
+
+    <div class="speed-returns">
+      <h3>各有孔音行的最短回位时间（ms）</h3>
+      <div id="return-rows" class="return-rows">
+        <span class="muted">请先在②点记实孔或选择纸带，这里会自动列出所有有孔音行。</span>
+      </div>
+    </div>
+
+    <div class="speed-candidates">
+      <h3>换速候选空列
+        <small>（点格勾选；只有空列可作换速列，第 32 列无下一列不可选；不勾选则只试全程匀速）</small>
+      </h3>
+      <div id="candidate-cols" class="cand-cols"></div>
+      <div class="cand-actions">
+        <button type="button" id="btn-cand-all" class="mini">勾选全部可选空列</button>
+        <button type="button" id="btn-cand-none" class="mini">清空勾选</button>
+      </div>
+    </div>
+
+    <div class="row-actions speed-actions">
+      <button id="btn-speed-solve" type="button" class="primary">试算摇速卡</button>
+      <button id="btn-follow" type="button" disabled>▶ 跟拍（先复核最新实孔）</button>
+      <button id="btn-stop-follow" type="button" disabled>■ 停止节拍</button>
+      <button id="btn-demo" type="button">载入演示场景（跨段回位 + 实孔更正）</button>
+      <span id="speed-msg" class="msg"></span>
+    </div>
+
+    <div id="speed-feedback" class="banner" hidden></div>
+    <div id="speed-card" class="speed-card-body" hidden></div>
+  </section>
+
   <section class="card rules">
     <h2>规则速查</h2>
     <ul>
@@ -77,6 +132,8 @@
       <li>同一音行两孔列号至少差 2；勾选“可降八度”的音允许降低一个八度（如 C5→C4）。</li>
       <li>续排时每个实孔都必须配给一个音符；配不上即无解，实孔保留、旧纸样撤下。</li>
       <li>补打纸样按样例格距 {{ pitch_mm }} mm 原尺寸打印，仅标待打孔，并带进纸端对齐线。</li>
+      <li>摇速卡按<b>最新实孔</b>计时：31 个列间步整数毫秒求和等于总用时；相邻同音齿过孔间隔
+          （含跨换速点的两段之和）须 ≥ 该行回位时间；改输入、改实孔或试算无解都会停拍收卡。</li>
     </ul>
   </section>
 </main>

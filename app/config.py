@@ -29,6 +29,18 @@ SHIFT_CHOICES = (0, 1)
 # 同一行两孔最小列号差
 MIN_COL_GAP_SAME_ROW = 2
 
+# ---- 摇速卡（固定总时长计时）规格 ----
+# 32 列之间共有 31 个“走列步”：第 i 步 = 第 i 列 -> 第 i+1 列（i=1..31）。
+# 第 j 列响拍时刻 = 前 j-1 步用时之和，因此第 1 列时刻为 0、第 32 列时刻恰为总用时。
+SPEED_STEPS = COLS - 1
+# 每步用时的硬范围（毫秒，整数）
+STEP_TIME_MIN_MS = 100
+STEP_TIME_MAX_MS = 3000
+# 前端为新出现的有孔音行预填的最短回位时间（毫秒，上机前按音齿实测修改）
+DEFAULT_RETURN_MS = 200
+# 计时试算的候选速率枚举上限保护（正常规模远触不到）
+SPEED_RATE_SCAN_CAP = 100_000
+
 # 录入上限
 MAX_NOTES = 16
 MAX_BEAT = COLS                    # 原拍位 1..32
