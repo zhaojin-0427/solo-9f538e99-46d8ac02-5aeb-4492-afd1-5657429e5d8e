@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>手摇八音盒排孔台</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <h1>手摇八音盒排孔台</h1>
+  <div class="tape-bar">
+    <label>当前纸带
+      <select id="tape-select" title="选择已有纸带"></select>
+    </label>
+    <input id="new-tape-name" type="text" placeholder="新纸带名称（可选）" maxlength="40">
+    <button id="btn-new-tape" type="button">新建纸带</button>
+    <a id="print-link" class="btn-like" target="_blank" rel="noopener">补打纸样 / 打印</a>
+  </div>
+</header>
+
+<main>
+  <!-- 1. 曲谱录入 -->
+  <section class="card">
+    <h2>① 录入曲谱（最多 {{ max_notes }} 个音符；每列一拍，共 {{ cols }} 拍）</h2>
+    <table class="score-table">
+      <thead>
+      <tr><th>#</th><th>原拍位（列 1–{{ cols }}）</th><th>音高（C4–C6 自然音）</th>
+          <th>可降八度</th><th>操作</th></tr>
+      </thead>
+      <tbody id="score-body"></tbody>
+    </table>
+    <div class="row-actions">
+      <button id="btn-add-note" type="button">＋ 添加音符</button>
+      <button id="btn-save-score" type="button" class="primary">保存曲谱</button>
+      <span id="score-msg" class="msg"></span>
+    </div>
+  </section>
+
+  <!-- 2. 纸带实孔点记 -->
+  <section class="card">
+    <h2>② 点记实孔（在格上单击打孔、再点撤销；误打也照录入库）</h2>
+    <div class="legend">
+      <span class="lg lg-hole"></span> 已点记实孔
+      <span class="lg lg-punch"></span> 待打孔（最近一次可行方案）
+      <span class="lg lg-covered"></span> 实孔已配给音符
+    </div>
+    <div class="strip-scroll">
+      <div class="strip" id="strip"
+           data-cols="{{ cols }}"
+           style="--cols: {{ cols }};">
+        <div class="corner"></div>
+        <div class="col-heads" id="col-heads"></div>
+        <div class="row-labels" id="row-labels"></div>
+        <div class="grid" id="grid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. 求解与预览 -->
+  <section class="card">
+    <h2>③ 排孔求解与预览</h2>
+    <div class="row-actions">
+      <button id="btn-solve" type="button" class="primary">开始排孔</button>
+      <span id="solve-msg" class="msg"></span>
+    </div>
+    <div id="result-area" hidden>
+      <div id="result-banner" class="banner"></div>
+      <div id="preview-wrap"></div>
+    </div>
+  </section>
+
+  <section class="card rules">
+    <h2>规则速查</h2>
+    <ul>
+      <li>每音一孔，只能留在原列或后移一列；<b>同拍一起移</b>，不同拍严格保持先后。</li>
+      <li>同一音行两孔列号至少差 2；勾选“可降八度”的音允许降低一个八度（如 C5→C4）。</li>
+      <li>续排时每个实孔都必须配给一个音符；配不上即无解，实孔保留、旧纸样撤下。</li>
+      <li>补打纸样按样例格距 {{ pitch_mm }} mm 原尺寸打印，仅标待打孔，并带进纸端对齐线。</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+  window.STRIP = { cols: {{ cols }}, pitches: {{ pitches|tojson }}, maxNotes: {{ max_notes }} };
+</script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

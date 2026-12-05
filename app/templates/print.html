@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>补打纸样 · 纸带 #{{ tape.id }}</title>
+  <style>
+    /* 全部使用毫米绝对尺寸，浏览器打印时选“100%/实际大小、关闭适应页面”即原尺寸 */
+    :root {
+      --pitch: {{ pitch_mm }}mm;
+      --hole: {{ hole_d_mm }}mm;
+      --leader: {{ leader_mm }}mm;
+      --label-w: 12mm;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 10mm;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      color: #111;
+    }
+    .screen-note { max-width: 200mm; margin: 0 auto 6mm; font-size: 11pt; }
+    .screen-note .warn { color: #b91c1c; font-weight: 700; }
+    .toolbar { margin-bottom: 6mm; }
+    .toolbar button { padding: 6px 18px; font-size: 12pt; cursor: pointer; }
+
+    /* A4 横向：297mm 宽足够容纳 12mm 标签 + 6mm 引导 + 32*6=192mm 网格 */
+    .page {
+      width: 277mm; margin: 0 auto;
+    }
+    h1 { font-size: 14pt; margin: 0 0 3mm; }
+    .meta { font-size: 10pt; color: #333; margin-bottom: 5mm; line-height: 1.7; }
+
+    .strip {
+      position: relative;
+      display: grid;
+      grid-template-columns: var(--label-w) calc(var(--leader) + {{ cols }} * var(--pitch));
+      border: 0;
+    }
+    /* 行标签列 */
+    .row-labels {
+      grid-column: 1;
+      display: grid;
+      grid-template-rows: repeat({{ pitches|length }}, var(--pitch));
+    }
+    .row-labels span {
+      font-size: 2.6mm;
+      display: flex; align-items: center; justify-content: center;
+      border-bottom: 0.1mm solid #999;
+    }
+    .board-wrap { grid-column: 2; position: relative; height: calc({{ pitches|length }} * var(--pitch)); }
+    .board {
+      position: absolute; top: 0; bottom: 0;
+      left: var(--leader);
+      width: calc({{ cols }} * var(--pitch));
+      background-image:
+        linear-gradient(to right, #999 0, #999 0.1mm, transparent 0.1mm),
+        linear-gradient(to bottom, #999 0, #999 0.1mm, transparent 0.1mm);
+      background-size: var(--pitch) var(--pitch);
+      border: 0.2mm solid #333;
+    }
+    /* 列号（打印在网格上方） */
+    .col-heads {
+      position: absolute; top: -5mm; left: var(--leader);
+      display: grid; grid-template-columns: repeat({{ cols }}, var(--pitch));
+      width: calc({{ cols }} * var(--pitch));
+    }
+    .col-heads span {
+      font-size: 2.4mm; text-align: center; color: #555;
+    }
+    /* 进纸端对齐线：第 1 列前一个格距处，贯穿全高的粗红线 */
+    .align-line {
+      position: absolute; left: 0; top: -3mm; bottom: -3mm;
+      border-left: 0.35mm solid #dc2626;
+    }
+    .align-caption {
+      position: absolute; left: -2mm; top: -9mm;
+      font-size: 2.8mm; color: #dc2626; white-space: nowrap;
+    }
+    .feed-arrow {
+      position: absolute; left: -2mm; bottom: -8mm;
+      font-size: 2.8mm; color: #dc2626; white-space: nowrap;
+    }
+    /* 待打孔：只画待打孔，不重画已存在的实孔 */
+    .mark {
+      position: absolute;
+      width: var(--hole); height: var(--hole);
+      border: 0.25mm dashed #dc2626;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+    }
+    .empty-tip {
+      margin-top: 6mm; padding: 4mm 5mm; border: 0.3mm solid #dc2626;
+      color: #b91c1c; font-size: 11pt; width: max-content;
+    }
+    @media print {
+      body { padding: 0; }
+      .toolbar, .screen-note { display: none; }
+      .page { width: auto; margin: 8mm; }
+    }
+  </style>
+</head>
+<body>
+  <div class="screen-note">
+    <p>打印设置：纸张 A4 横向，缩放选 <b>100% / 实际大小</b>（勿选“适应页面”），边距默认即可。
+       本纸样样例格距标定为 <b>{{ pitch_mm }} mm</b>，打孔直径 {{ hole_d_mm }} mm；
+       如实物格距不同，请修改 <code>app/config.py</code> 中 <code>PITCH_MM</code> 后重新生成。</p>
+    {% if not (result and result.feasible) %}
+    <p class="warn">当前无可执行纸样：最近一次排孔无解（或尚未排孔），旧纸样已撤下。本页不提供任何待打孔标记。</p>
+    {% endif %}
+  </div>
+  <div class="toolbar"><button onclick="window.print()">打印 / 另存 PDF</button></div>
+
+  <div class="page">
+    <h1>手摇八音盒补打纸样 —— 纸带 #{{ tape.id }} {{ tape.name }}</h1>
+    <div class="meta">
+      规格：{{ cols }} 列 × {{ pitches|length }} 自然音行（C4–C6），每列一拍；
+      格距 {{ pitch_mm }} mm（原尺寸）。<br>
+      {% if result and result.feasible %}
+        本纸样仅标 <b>待打孔 {{ to_punch|length }} 个</b>；已有实孔 {{ result.covered_holes|length }} 个不重画，按对齐线覆在原纸带上补打即可。
+      {% else %}
+        待打孔：0 个（纸样撤下状态）。
+      {% endif %}
+    </div>
+
+    {% if result and result.feasible %}
+    <div class="strip">
+      <div class="row-labels">
+        {% for p in pitches %}<span>{{ p }}</span>{% endfor %}
+      </div>
+      <div class="board-wrap">
+        <div class="col-heads">
+          {% for c in range(1, cols + 1) %}<span>{{ c }}</span>{% endfor %}
+        </div>
+        <div class="board">
+          {% for h in to_punch %}
+          <div class="mark"
+               style="left: calc(({{ h.col - 0.5 }}) * var(--pitch));"
+               data-col="{{ h.col }}" data-pitch="{{ h.pitch }}"></div>
+          {% endfor %}
+        </div>
+        <div class="align-line"></div>
+        <div class="align-caption">◀ 进纸端对齐线（与纸带前缘重合）</div>
+        <div class="feed-arrow">进纸方向 →</div>
+      </div>
+    </div>
+    {% else %}
+    <div class="empty-tip">纸样已撤下：请回到排孔台处理未配对实孔后重新求解。实孔数据仍完整保留在数据库中。</div>
+    {% endif %}
+  </div>
+
+  {% if result and result.feasible %}
+  <script>
+    // 依据音行索引把待打孔定位到毫米坐标（服务端只给 col/pitch，行序在此换算）
+    const PITCHES = {{ pitches|tojson }};
+    const rowIndex = Object.fromEntries(PITCHES.map((p, i) => [p, i]));
+    document.querySelectorAll(".mark").forEach((el) => {
+      const i = rowIndex[el.dataset.pitch];
+      el.style.top = `calc((${i} + 0.5) * var(--pitch))`;
+    });
+  </script>
+  {% endif %}
+</body>
+</html>

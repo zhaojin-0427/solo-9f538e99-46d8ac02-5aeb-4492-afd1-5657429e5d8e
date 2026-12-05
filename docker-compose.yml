@@ -1,0 +1,21 @@
+services:
+  musicbox:
+    build: .
+    image: musicbox-punch:latest
+    container_name: musicbox-punch
+    ports:
+      - "8000:8000"
+    environment:
+      # 与 Dockerfile 中的默认值一致，显式写出便于按需修改
+      MUSICBOX_DB: /data/musicbox.db
+    volumes:
+      - musicbox-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  musicbox-data:
